@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>F1 25 League</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body{
+margin:0;
+font-family:Arial, sans-serif;
+background:linear-gradient(135deg,#0b0b0f,#1a1a1a);
+color:white;
+}
+.container{
+max-width:1000px;
+margin:auto;
+padding:20px;
+}
+h1{
+text-align:center;
+color:#ff1e00;
+}
+.hidden{display:none;}
+.grid{
+display:grid;
+grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+gap:20px;
+}
+.team{
+background:#141414;
+padding:15px;
+border-radius:15px;
+text-align:center;
+cursor:pointer;
+transition:0.3s;
+border:2px solid transparent;
+}
+.team:hover{
+transform:scale(1.05);
+border:2px solid #ff1e00;
+}
+.team img{
+width:100%;
+border-radius:10px;
+}
+input,select,button{
+width:100%;
+padding:12px;
+margin-top:12px;
+border-radius:10px;
+border:none;
+font-size:15px;
+}
+button{
+background:#ff1e00;
+color:white;
+font-weight:bold;
+cursor:pointer;
+}
+button:hover{background:#cc1800;}
+.summary{
+margin-top:20px;
+background:#111;
+padding:15px;
+border-radius:10px;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+<h1>F1 25 Championship</h1>
+
+<div id="login">
+<input type="text" id="name" placeholder="Digite seu nome">
+<button onclick="enter()">Entrar</button>
+</div>
+
+<div id="teamsSection" class="hidden">
+<h2>Escolha sua Equipe</h2>
+<div class="grid" id="teamsGrid"></div>
+</div>
+
+<div id="trackSection" class="hidden">
+<h2>Banir uma pista</h2>
+<select id="trackSelect"></select>
+<button onclick="banTrack()">Confirmar Ban</button>
+</div>
+
+<div id="finalSection" class="hidden">
+<h2>Resumo</h2>
+<div class="summary" id="summary"></div>
+</div>
+
+</div>
+
+<script type="module">
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/12.9.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDKWAl4la1jKcT4RSawrIYEgYHqYhKBvp8",
+  authDomain: "f125-league.firebaseapp.com",
+  projectId: "f125-league",
+  storageBucket: "f125-league.firebasestorage.app",
+  messagingSenderId: "721260456593",
+  appId: "1:721260456593:web:e854049c93ee483b4b6d30"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const maxPlayers = 10;
+let currentName = "";
+
+const teamsData = [
+{ name:"Red Bull", img:"https://upload.wikimedia.org/wikipedia/commons/6/6f/Red_Bull_Racing_2023.png" },
+{ name:"Ferrari", img:"https://upload.wikimedia.org/wikipedia/commons/3/3c/Ferrari_SF-23.png" },
+{ name:"Mercedes", img:"https://upload.wikimedia.org/wikipedia/commons/4/4f/Mercedes_W14.png" },
+{ name:"McLaren", img:"https://upload.wikimedia.org/wikipedia/commons/2/20/McLaren_MCL60.png" },
+{ name:"Aston Martin", img:"https://upload.wikimedia.org/wikipedia/commons/9/9c/Aston_Martin_AMR23.png" }
+];
+
+const tracks = [
+"Bahrain","Jeddah","Australia","Japan","China",
+"Miami","Imola","Monaco","Canada","Spain",
+"Austria","Silverstone","Hungary","Belgium","Netherlands",
+"Italy","Singapore","USA","Mexico","Brazil",
+"Las Vegas","Qatar","Abu Dhabi"
+];
+
+const ref = doc(db,"league","data");
+
+window.enter = async function(){
+let name=document.getElementById("name").value;
+if(!name)return alert("Digite seu nome");
+currentName=name;
+document.getElementById("login").classList.add("hidden");
+document.getElementById("teamsSection").classList.remove("hidden");
+renderTeams();
+};
+
+async function renderTeams(){
+let snap = await getDoc(ref);
+let data = snap.exists()?snap.data():{teams:{},banned:[]};
+
+let grid=document.getElementById("teamsGrid");
+grid.innerHTML="";
+
+teamsData.forEach(team=>{
+let count = data.teams[team.name]?data.teams[team.name].length:0;
+
+let div=document.createElement("div");
+div.className="team";
+div.innerHTML=<img src="${team.img}"><h3>${team.name} (${count}/2)</h3>;
+if(count<2){
+div.onclick=()=>chooseTeam(team.name);
+}else{
+div.style.opacity="0.5";
+}
+grid.appendChild(div);
+});
+}
+
+async function chooseTeam(teamName){
+let snap=await getDoc(ref);
+let data=snap.exists()?snap.data():{teams:{},banned:[]};
+
+if(!data.teams[teamName]) data.teams[teamName]=[];
+
+if(data.teams[teamName].length>=2){
+alert("Equipe já cheia");
+return;
+}
+
+data.teams[teamName].push(currentName);
+await setDoc(ref,data);
+
+document.getElementById("teamsSection").classList.add("hidden");
+document.getElementById("trackSection").classList.remove("hidden");
+renderTracks(data.banned);
+}
+
+function renderTracks(banned){
+let select=document.getElementById("trackSelect");
+select.innerHTML="";
+tracks.forEach(t=>{
+if(!banned.includes(t)){
+let op=document.createElement("option");
+op.value=t;
+op.text=t;
+select.appendChild(op);
+}
+});
+}
+
+window.banTrack = async function(){
+let snap=await getDoc(ref);
+let data=snap.data();
+
+let chosen=document.getElementById("trackSelect").value;
+
+if(data.banned.includes(chosen)){
+alert("Pista já banida");
+return;
+}
+
+data.banned.push(chosen);
+await updateDoc(ref,data);
+
+alert("Ban confirmado!");
+location.reload();
+};
+
+onSnapshot(ref,(docSnap)=>{
+if(!docSnap.exists()) return;
+let data=docSnap.data();
+let total = Object.values(data.teams||{}).flat().length;
+if(total>=maxPlayers){
+document.getElementById("teamsSection").classList.add("hidden");
+document.getElementById("trackSection").classList.add("hidden");
+document.getElementById("finalSection").classList.remove("hidden");
+
+let summary=document.getElementById("summary");
+summary.innerHTML="<strong>Equipes:</strong><br>";
+for(let t in data.teams){
+summary.innerHTML+=t+": "+data.teams[t].join(", ")+"<br>";
+}
+summary.innerHTML+="<br><strong>Pistas Banidas:</strong><br>"+data.banned.join(", ");
+}
+});
+
+</script>
+</body>
+</html>
